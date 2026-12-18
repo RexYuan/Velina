@@ -37,6 +37,11 @@ For a different setup, change `REX-DIY-1\rex` in both scripts and adjust the SSH
 
 Run these commands from the repo on the Mac.
 
-- `./uwu-display.zsh doctor` checks prerequisites without changing the display.
+- `zsh -f tests/controller.zsh` runs the offline regression tests with simulated displays and a temporary cache. It needs no UwU, BetterDisplay or SSH connection.
+- `./uwu-display.zsh doctor` checks the Mac helper, listener responsiveness, HDMI input, SSH and Windows task settings and actions without changing the display.
 - `./uwu-display.zsh verify` tests all 12 transitions and restores the original input. The screen will go dark several times. Leave the keyboard and mouse idle until the test finishes.
 - `./uwu-display.zsh stop` stops the background listener that starts on first use.
+
+## When a command fails
+
+Velina runs one command at a time. Each command at the front of the queue gets up to five minutes before waiting keys time out. After a failed read, a queued Power press checks live state again. After a failed source selection, it also requires confirmation of the intended HDMI input. If a power request may still be taking effect, Velina cancels the queued Power press. Use a source key to return to a known, awake display.

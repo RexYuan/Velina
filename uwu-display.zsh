@@ -236,6 +236,8 @@ set_pc_display() {
         off) task=DisplaySleep ;;
         *) return 1 ;;
     esac
+    # dispatch must not release another queued toggle after an ambiguous write.
+    unconfirmed_power=1
     report=$(request_task "$task") || {
         print -u2 -r -- "Windows task request failed: $task. $report"
         return 1
@@ -247,6 +249,7 @@ set_pc_display() {
             return 1
         }
         if [[ $observed == "$target" || ( $target == on && $observed == dim ) ]]; then
+            unconfirmed_power=0
             print -r -- "Windows display: $observed."
             return 0
         fi
@@ -329,7 +332,28 @@ final class DisplayListener {
         }
     }
 
+    // A per-token challenge proves this listener's main queue is responsive.
+    // Keep health checks separate from the sleep/wake record and its timestamps.
+    private func watchProbes() -> DispatchSourceFileSystemObject {
+        let probe = reportURL.appendingPathExtension("ping")
+        let reply = reportURL.appendingPathExtension("pong")
+        let fd = open(probe.path, O_RDONLY | O_CREAT, 0o600)
+        guard fd >= 0 else { perror("listener probe"); exit(1) }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd, eventMask: .write, queue: .main)
+        source.setEventHandler {
+            self.checkToken()
+            guard let request = try? Data(contentsOf: probe), !request.isEmpty else { return }
+            do { try request.write(to: reply, options: .atomic) }
+            catch { exit(1) }
+        }
+        source.setCancelHandler { close(fd) }
+        source.resume()
+        return source
+    }
+
     func run() {
+        let probes = watchProbes()
         let center = NSWorkspace.shared.notificationCenter
         let sleepObserver = center.addObserver(forName: NSWorkspace.screensDidSleepNotification,
                                                object: nil, queue: .main) { _ in
@@ -350,6 +374,7 @@ final class DisplayListener {
         }
         sampleTimer.tolerance = 0.1
         defer {
+            probes.cancel()
             sampleTimer.invalidate()
             tokenTimer.invalidate()
             center.removeObserver(sleepObserver)
@@ -414,13 +439,27 @@ observer_event() {
     [[ $event_kind == (ready|off|wake|mouse) ]]
 }
 
+observer_responsive() {
+    local nonce="$$-$RANDOM-$RANDOM" attempt
+    observer_event && [[ -f $event_file.ping ]] || return 1
+    print -r -- "$nonce" > "$event_file.ping" || return 1
+    for attempt in {1..100}; do
+        if [[ -f $event_file.pong && $(<"$event_file.pong") == "$nonce" ]]; then
+            observer_event
+            return $?
+        fi
+        zselect -t 2 || :
+    done
+    return 1
+}
+
 stop_observer() {
     local old
     [[ -f "$state_dir/listener" ]] || return 0
     old=$(<"$state_dir/listener")
     rm -f "$state_dir/listener" || return 1
     if [[ $old == <->-<->-<-> ]]; then
-        rm -f "$state_dir/listener.$old" || return 1
+        rm -f "$state_dir/listener.$old"{,.ping,.pong} || return 1
     fi
     return 0
 }
@@ -431,7 +470,7 @@ start_observer() {
         token=$(<"$state_dir/listener")
         if [[ $token == <->-<->-<-> ]]; then
             event_file="$state_dir/listener.$token"
-            observer_event && return 0
+            observer_responsive && return 0
         fi
         restarted=1
         stop_observer || return 1
@@ -441,7 +480,10 @@ start_observer() {
     print -r -- "$token" > "$state_dir/listener" || return 1
     "$helper" watch "$state_dir/listener" "$token" </dev/null >"$state_dir/listener.log" 2>&1 &!
     for attempt in {1..100}; do
-        observer_event && return 0
+        if observer_event; then
+            observer_responsive && return 0
+            break
+        fi
         zselect -t 4 || :
     done
     print -u2 "Mac display listener did not start. See $state_dir/listener.log."
@@ -504,11 +546,13 @@ read_input() {
 
 wake_mac() {
     local observed attempt
+    unconfirmed_power=1
     bounded 4 caffeinate -u -t 1 || { print -u2 'Mac wake command failed.'; return 1; }
     # Verify the local display signal independently of BetterDisplay/DDC.
     for attempt in 1 2 3 4 5; do
         observed=$(mac_state) || return 1
         if [[ $observed == on ]]; then
+            unconfirmed_power=0
             print 'Mac display awake.'
             return 0
         fi
@@ -521,17 +565,19 @@ wake_mac() {
 sleep_mac_display() {
     local power attempt
     # Reading the Mac state may also take time when Swift starts cold.
+    observer_responsive || { print -u2 'Display listener unavailable. Sleep cancelled.'; return 1; }
     if [[ $(read_input probe) != 17 ]]; then
         print -u2 'HDMI 1 no longer confirmed. No Mac sleep command sent.'
         return 1
     fi
-    observer_event || { print -u2 'Display listener unavailable. Sleep cancelled.'; return 1; }
     rm -f "$state_dir/accepted" || return 1
+    unconfirmed_power=1
     bounded 5 pmset displaysleepnow || return 1
     # A source key may already be waiting. Let the Mac output settle first.
     for attempt in {1..11}; do
         power=$(mac_state) || return 1
         if [[ $power == off ]]; then
+            unconfirmed_power=0
             print 'Mac display asleep.'
             return 0
         fi
@@ -546,6 +592,11 @@ sleep_mac_display() {
 power_key() {
     local input current target local_power woke=0
     input=$(read_input source) || input=''
+    # After a failed source key, never toggle the source we tried to leave.
+    if [[ -n $required_input && $input != "$required_input" ]]; then
+        print -u2 'Previous selection unconfirmed. Queued Power cancelled.'
+        return 1
+    fi
     if [[ -z $input ]]; then
         local_power=$(mac_state) || return 1
         if [[ $local_power == off ]]; then
@@ -634,7 +685,7 @@ ensure_mac_awake() {
 }
 
 select_input() {
-    local id wanted label input
+    local id wanted label input observed
     case "$1" in
         mac) id=3; wanted=17; label='Mac (HDMI 1)' ;;
         pc)  id=4; wanted=18; label='Windows (HDMI 2)' ;;
@@ -666,6 +717,24 @@ select_input() {
         }
         wait_input "$wanted" >/dev/null || {
             print -u2 "Requested $label but could not confirm the HDMI input."
+            return 1
+        }
+        # The output can sleep while HDMI negotiates. A new wake is safe
+        # only after a positive off reading and a fresh input confirmation.
+        observed=$(observe_state "$wanted") || return 1
+        if [[ $observed == "$1:off" ]]; then
+            [[ $(read_input probe) == "$wanted" ]] || {
+                print -u2 "Lost $label before wake. No wake sent."
+                return 1
+            }
+            if [[ $1 == pc ]]; then
+                set_pc_display on || return 1
+            else
+                wake_mac || return 1
+            fi
+        fi
+        [[ $(read_input probe) == "$wanted" ]] || {
+            print -u2 "Lost $label during power confirmation."
             return 1
         }
     fi
@@ -710,14 +779,19 @@ take_ticket() {
 }
 
 wait_turn() {
-    local first stale_fd prev
+    local first stale_fd prev head='' until_time
     local -a entries
-    local until_time=$(( EPOCHSECONDS + 35 ))
     while true; do
         entries=( "$state_dir"/pending.<->(Nn) )
         first=$entries[1]
         [[ $first == "$ticket" ]] && break
         [[ -n $first ]] || { print -u2 'Queue entry disappeared.'; return 1; }
+        # Allow a cold build, DDC recovery and multiple bounded SSH calls
+        # per action. A long burst should not share a single deadline.
+        if [[ $first != "$head" ]]; then
+            head=$first
+            until_time=$(( EPOCHSECONDS + 300 ))
+        fi
         # If its owner exited without cleanup, this lock will be available.
         if zsystem flock -t 0 -f stale_fd "$first" 2>/dev/null; then
             rm -f "$first" || { zsystem flock -u "$stale_fd"; return 1; }
@@ -733,16 +807,18 @@ wait_turn() {
     if [[ $1 == power ]] && (( queued )); then
         prev=''
         [[ -f "$state_dir/completed" ]] && prev=$(<"$state_dir/completed")
-        if [[ $prev != "$(( serial - 1 ))" ]]; then
-            print -u2 'Previous action did not finish successfully. Power cancelled.'
-            return 1
-        fi
+        case "$prev" in
+            "$(( serial - 1 ))") ;;
+            "$(( serial - 1 )) 17"|"$(( serial - 1 )) 18") required_input=${prev##* } ;;
+            *) print -u2 'Previous action has an uncertain outcome. Power cancelled.'; return 1 ;;
+        esac
     fi
     return 0
 }
 
 dispatch() {
     local serial ticket ticketfd queued=0 rc=0
+    local required_input='' unconfirmed_power=0
     mkdir -p "$state_dir" || return 1
     [[ -d $state_dir && -O $state_dir && ! -L $state_dir ]] || {
         print -u2 'Invalid controller cache directory.'
@@ -753,9 +829,20 @@ dispatch() {
     {
         wait_turn "$1" || return 1
         run_action "$1" || rc=$?
-        if (( rc == 0 )); then
-            print -r -- "$serial" > "$state_dir/completed" || rc=1
+        # A queued Power can reconcile a failed read. Preserve a failed
+        # selection's intended HDMI, and never retry an uncertain toggle.
+        if (( rc != 0 )); then
+            (( unconfirmed_power )) && return "$rc"
+            case "$1" in
+                pc) required_input=18 ;;
+                mac) required_input=17 ;;
+                power|input|status|state|doctor) ;;
+                *) return "$rc" ;;
+            esac
+        else
+            required_input=''
         fi
+        print -r -- "$serial${required_input:+ $required_input}" > "$state_dir/completed" || rc=1
     } always {
         rm -f "$ticket"
         zsystem flock -u "$ticketfd"
@@ -797,16 +884,20 @@ $expected = @{
 }
 foreach ($name in 'DisplaySleep','DisplayWake') {
     $task = Get-ScheduledTask -TaskPath '\' -TaskName $name
-    if ($task.State -ne 'Ready' -or $task.Actions.Count -ne 1 -or
+    if ($task.State -ne 'Ready' -or $task.Actions.Count -ne 1 -or $task.Triggers.Count -gt 0 -or
         $task.Principal.UserId -notin @($me.Name, $me.User.Value, $env:USERNAME) -or
         [string]$task.Principal.LogonType -notin @('Interactive','3') -or
+        [string]$task.Principal.RunLevel -notin @('Limited','0') -or
+        [string]$task.Settings.MultipleInstances -notin @('IgnoreNew','2') -or
+        $task.Settings.ExecutionTimeLimit -notin @('PT1M','PT60S','PT1M0S') -or
+        -not $task.Settings.Enabled -or
         -not $task.Settings.AllowDemandStart -or $task.Description -ne "UwU display control: $name") {
         throw "$name is busy, disabled, or different from the expected setup."
     }
     $action = $task.Actions[0]
     $encodedArg = [regex]::Match([string]$action.Arguments, '(?i)^-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ([a-z0-9+/=]+)$')
     if ($action.Execute -ne "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -or
-        -not $encodedArg.Success) {
+        -not [string]::IsNullOrEmpty($action.WorkingDirectory) -or -not $encodedArg.Success) {
         throw "Unexpected $name program or arguments."
     }
     $text = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($encodedArg.Groups[1].Value))
@@ -949,6 +1040,9 @@ run_action() {
         *) return 2 ;;
     esac
 }
+
+# Allow the offline test suite to load functions without dispatching a key.
+[[ $ZSH_EVAL_CONTEXT == *:file ]] && return 0
 
 case "${1:-status}" in
     pc|power|mac|state|input|status|doctor|verify|stop|test|toggle) dispatch "${1:-status}" ;;
