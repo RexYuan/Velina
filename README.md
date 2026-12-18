@@ -8,6 +8,34 @@ Use a Wooting UwU connected to the Mac to switch a Samsung Odyssey G80HS between
 | Middle · F17 | Sleep or wake the display on the current input | `~/Projects/Velina/uwu-display.zsh power` |
 | Right · F18 | Select Mac (HDMI 1) and wake the display | `~/Projects/Velina/uwu-display.zsh mac` |
 
+## Display states
+
+Two inputs (PC or Mac) × two display states (on or off) give four combinations. **Power** toggles the display on the selected input. **PC** and **Mac** select their input and turn the display on, even when the screen is dark.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "PC · Off" as PCOff
+    state "PC · On" as PCOn
+    state "Mac · On" as MacOn
+    state "Mac · Off" as MacOff
+
+    PCOff --> PCOn : Power or PC
+    PCOn --> PCOff : Power
+    PCOn --> PCOn : PC
+
+    MacOff --> MacOn : Power or Mac
+    MacOn --> MacOff : Power
+    MacOn --> MacOn : Mac
+
+    PCOn --> MacOn : Mac
+    PCOff --> MacOn : Mac
+    MacOn --> PCOn : PC
+    MacOff --> PCOn : PC
+```
+
+For example, after putting the display to sleep on Windows, press **Power** to return to Windows or **Mac** to wake directly into macOS.
+
 ## Setup
 
 1. **Windows** — Enable OpenSSH Server. Run [UwU-Display-Setup.cmd](UwU-Display-Setup.cmd) once as administrator to register `DisplaySleep` and `DisplayWake`. Stay signed in.
