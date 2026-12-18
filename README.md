@@ -40,17 +40,17 @@ PASS - prerequisites checked. No sleep or input switch sent.
 
 | Check | Evidence |
 | --- | --- |
-| Controller at `d131067` | `zsh -n uwu-display.zsh`, all three offline suites and `doctor` passed. The agent registered all three keys, HDMI 1 was selected and both outputs reported on. |
-| Earlier live run | All 16 steps passed, including the Mac listener checks. **Rerun pending** since fixes to repeated source selection and queued Power presses across diagnostics. |
+| Baseline | 2026-12-19 · macOS 27.2.1 · checkout `844fff6` (controller `d131067`). Shell syntax, all three offline suites and `doctor` passed. |
+| Live controller | All 16 steps passed on the G80HS, covering all 12 transitions. The listener confirmed sleep and wake by notification. Restoration to `mac:on` was confirmed with `state`. |
 | Login | After sign-out and sign-in the agent started automatically and passed `doctor`. Hotkey registration worked without Accessibility permission. |
-| Synthetic global keys | Switched inputs, put both outputs to sleep and woke the Windows display. **F17 produced no controller action while the Mac was locked and its display asleep.** `./uwu-display.zsh mac` recovered the display. |
+| Synthetic keys, unlocked | With the default macOS function-key flags, F16 → F17 → F17 → F18 selected Windows, slept and woke its display, then returned to Mac. Each press ran once. F17 also put the Mac display to sleep. |
+| Synthetic F17, locked and dark | **Neither of two presses woke the display or reached the controller queue within 8 seconds.** One trial followed F17 sleep, the other Terminal sleep. The agent answered health checks while locked and handled F17 again after `./uwu-display.zsh mac` restored the screen. |
 | Physical UwU | **Unverified.** A key can wake macOS without reaching the controller. Check the screen and the [agent log](#troubleshooting) separately. |
 
 ## When the UwU arrives
 
 These checks switch inputs and blank the screen. Keep a regular keyboard or mouse nearby. Start on HDMI 1 and let each action finish unless testing rapid taps.
 
-- [ ] Rerun the [live hardware test](#live-hardware-test) and confirm all 16 steps pass. This can be done before delivery.
 - [ ] Connect the UwU to the Mac. In Wootility, save plain F16, F17 and F18 from left to right on the active profile. Leave F19–F21 free. Check `doctor`.
 - [ ] Tap F16 twice, then F18 twice. Each pair should switch inputs once and leave the destination awake.
 - [ ] On HDMI 1, sleep the display with F17. Once dark, tap F17 **once**. Expect the screen to wake and stay on.
