@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="528" height="220" viewBox="0 0 528 220" role="img" aria-labelledby="title desc">
+  <title id="title">Velina key layout for the Wooting UwU</title>
+  <desc id="desc">Left to right, F16 selects Windows, F17 toggles display sleep, and F18 selects Mac. The three small buttons shown as F19, F20 and F21 are unused by Velina.</desc>
+
+  <!-- Case and keycaps -->
+  <rect width="528" height="220" rx="18" fill="#cac8c4"/>
+  <rect width="528" height="217" rx="18" fill="#eae9e6"/>
+  <g fill="#d3d1cd" stroke="#c4c2bf">
+    <rect x="14" y="14" width="160" height="161" rx="11"/>
+    <rect x="184" y="14" width="160" height="161" rx="11"/>
+    <rect x="354" y="14" width="160" height="161" rx="11"/>
+  </g>
+  <g fill="white" stroke="#c4c2bf">
+    <rect x="14" y="14" width="160" height="157" rx="11"/>
+    <rect x="184" y="14" width="160" height="157" rx="11"/>
+    <rect x="354" y="14" width="160" height="157" rx="11"/>
+  </g>
+
+  <!-- Windows, display power, Mac -->
+  <g fill="#161618">
+    <path d="M71 53h21v21H71z M96 53h21v21H96z M71 78h21v21H71z M96 78h21v21H96z"/>
+    <path d="M264 51v19 M251 58a22 22 0 1 0 26 0" fill="none" stroke="#161618" stroke-width="5" stroke-linecap="round"/>
+    <path transform="translate(434 75) scale(2.52) translate(-11.65 -11.88)"
+          d="M17.05 12.536c.03 3.13 2.745 4.17 2.775 4.185-.023.073-.434 1.49-1.433 2.95-.864 1.26-1.761 2.515-3.173 2.54-1.39.026-1.838-.825-3.428-.825-1.59 0-2.087.8-3.402.85-1.364.052-2.402-1.365-3.273-2.62-1.78-2.565-3.14-7.25-1.314-10.418.907-1.573 2.528-2.568 4.287-2.594 1.34-.025 2.604.9 3.428.9.823 0 2.365-1.114 3.99-.95.68.029 2.59.275 3.817 2.07-.099.061-2.28 1.33-2.256 3.912zM14.44 4.839c.724-.878 1.211-2.1 1.078-3.319-1.043.042-2.306.695-3.054 1.57-.67.777-1.259 2.02-1.1 3.213 1.163.09 2.352-.59 3.076-1.464z"/>
+  </g>
+
+  <!-- Auxiliary buttons -->
+  <g fill="#b34d5a">
+    <rect x="14" y="183" width="160" height="23" rx="7"/>
+    <rect x="184" y="183" width="160" height="23" rx="7"/>
+    <rect x="354" y="183" width="160" height="23" rx="7"/>
+  </g>
+
+  <g font-family="Arial, Helvetica, sans-serif" text-anchor="middle">
+    <g fill="#444449" font-size="18">
+      <text x="94" y="139">F16</text>
+      <text x="264" y="139">F17</text>
+      <text x="434" y="139">F18</text>
+    </g>
+    <g fill="white" font-size="14">
+      <text x="94" y="199.5">F19</text>
+      <text x="264" y="199.5">F20</text>
+      <text x="434" y="199.5">F21</text>
+    </g>
+  </g>
+</svg>

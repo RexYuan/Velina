@@ -2,6 +2,10 @@
 
 Use a Wooting UwU connected to the Mac to switch a Samsung Odyssey G80HS between macOS and Windows. The middle key controls display sleep without putting either computer to sleep.
 
+<p align="center">
+  <img src="docs/uwu-layout.svg" width="528" alt="Wooting UwU with F16 for Windows on the left, F17 for display power in the middle, and F18 for Mac on the right. F19–F21 are unused.">
+</p>
+
 | Key | Action | macOS shortcut command |
 | --- | --- | --- |
 | Left · F16 | Select Windows (HDMI 2) and wake the display | `~/Projects/Velina/uwu-display.zsh pc` |
@@ -25,7 +29,7 @@ flowchart TB
 
 1. **Windows** — Enable OpenSSH Server. Run [UwU-Display-Setup.cmd](UwU-Display-Setup.cmd) once as administrator to register `DisplaySleep` and `DisplayWake`. Stay signed in.
 2. **Mac** — Install the Xcode Command Line Tools and BetterDisplay with `betterdisplaycli`. Configure SSH keys so `ssh -o BatchMode=yes diy whoami` returns `rex-diy-1\rex`.
-3. **UwU** — Assign F16–F18 in Wootility. In macOS Shortcuts, bind each key to a **Run Shell Script** action using the command above.
+3. **UwU** — Assign F16–F18 in Wootility. Velina leaves F19–F21 free. In macOS Shortcuts, bind each main key to a **Run Shell Script** action using its command above.
 
 For a different setup, change `REX-DIY-1\rex` in both scripts and adjust the SSH alias and checkout path as needed.
 
