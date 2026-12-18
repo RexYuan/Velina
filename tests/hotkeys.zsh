@@ -54,5 +54,5 @@ struct Test {
     }
 }
 SWIFT
-swiftc -parse-as-library -swift-version 5 -module-cache-path "$TMPDIR/velina-swift-module-cache" Test.swift -o test-keys
+swiftc -parse-as-library -swift-version 5 -module-cache-path "${TMPDIR:-$scratch}/velina-swift-module-cache" Test.swift -o test-keys
 ./test-keys

@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="752" viewBox="0 0 920 752"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Velina verification sequence</title>
+  <desc id="desc">Start at mac:on and follow steps 1 through 16. Steps 1 and 8 repeat an awake selection. The outer arcs put the display to sleep and the inner arcs wake it. Steps 7 and 14 switch from a sleeping output. Steps 15 and 16 switch between awake outputs.</desc>
+  <defs>
+    <style>
+      text { text-anchor: middle; font-family: ui-monospace, Menlo, Consolas, monospace; fill: #18293c }
+      .paper { fill: #fff }
+      .line { fill: none; stroke: #374b61; stroke-width: 2.3; marker-end: url(#arrow) }
+      .tip { fill: #374b61 }
+      .gap { stroke: #fff }
+      .awake { fill: #e4f7f1; stroke: #0a8172 }
+      .asleep { fill: #eff1fb; stroke: #6571a3 }
+      .sun { stroke: #087266 }
+      .moon { fill: #525f96 }
+      .state { font-weight: 600; font-size: 21px; letter-spacing: -.5px }
+      .cmd { font-size: 20px; font-weight: 500 }
+      .step circle { fill: #2655bf }
+      .step text { fill: #fff; font: 700 17px 'Helvetica Neue', Arial, sans-serif; font-variant-numeric: tabular-nums }
+      @media (max-width: 600px) {
+        .state { font-size: 23px }
+        .cmd { font-size: 23px }
+        .step circle { r: 17px }
+        .step text { font-size: 21px; letter-spacing: -.6px; transform: translateY(1px) }
+        .line { stroke-width: 2.8 }
+      }
+      @media (prefers-color-scheme: dark) {
+        text { fill: #edf3fa }
+        .paper { fill: #0d1117 }
+        .line { stroke: #afc1d5 }
+        .tip { fill: #afc1d5 }
+        .gap { stroke: #0d1117 }
+        .awake { fill: #103430; stroke: #48c8b1 }
+        .asleep { fill: #21283e; stroke: #9ba9df }
+        .sun { stroke: #60e0c7 }
+        .moon { fill: #b6c2fa }
+        .step circle { fill: #9abaff }
+        .step text { fill: #0b2046 }
+      }
+    </style>
+    <marker id="arrow" viewBox="0 0 14 12" refX="14" refY="6" markerWidth="14" markerHeight="12"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path class="tip" d="M0 0 14 6 0 12Z"/>
+    </marker>
+    <!-- The same two symbols identify power states in the hotkey overview. -->
+    <g id="on">
+      <circle class="awake" r="76" stroke-width="2.5"/>
+      <g class="sun" transform="translate(0 -21)" fill="none" stroke-width="2.7" stroke-linecap="round">
+        <circle r="8"/>
+        <path d="M0-16v3 M0 13v3 M-16 0h3 M13 0h3 M-11.3-11.3l2.1 2.1 M9.2 9.2l2.1 2.1 M11.3-11.3L9.2-9.2 M-9.2 9.2l-2.1 2.1"/>
+      </g>
+    </g>
+    <g id="off">
+      <circle class="asleep" r="76" stroke-width="2.5"/>
+      <path class="moon" transform="translate(0 -21)" d="M-1-14A14 14 0 1 0 14 1A12 12 0 0 1-1-14Z"/>
+    </g>
+  </defs>
+  <rect class="paper" width="920" height="752"/>
+
+  <!-- Four states on a square grid. -->
+  <use href="#on" x="240" y="204"/>
+  <use href="#on" x="680" y="204"/>
+  <use href="#off" x="240" y="644"/>
+  <use href="#off" x="680" y="644"/>
+  <text class="state" x="240" y="228">[mac:on]</text>
+  <text class="state" x="680" y="228">[pc:on]</text>
+  <text class="state" x="240" y="668">[mac:off]</text>
+  <text class="state" x="680" y="668">[pc:off]</text>
+
+  <!-- Each transition keeps its step numbers next to the corresponding command. -->
+  <g id="mac-repeat">
+    <path class="line" d="M214 132.6 A43 43 0 1 1 266 132.6"/>
+    <g class="step" transform="translate(214 27)"><circle r="15"/><text y="6">1</text></g>
+    <text class="cmd" x="258" y="34">mac</text>
+  </g>
+  <g id="mac-sleep">
+    <path class="line" d="M216 276 Q100 424 216 572"/>
+    <g class="step" transform="translate(84 408)">
+      <circle cx="-40" r="15"/><text x="-40" y="6">2</text>
+      <circle r="15"/><text y="6">4</text>
+      <circle cx="40" r="15"/><text x="40" y="6">6</text>
+    </g>
+    <text class="cmd" x="84" y="451">power</text>
+  </g>
+  <g id="mac-wake">
+    <path class="line" d="M264 572 Q380 424 264 276"/>
+    <g class="step" transform="translate(204 403)"><circle r="15"/><text y="6">3</text></g>
+    <text class="cmd" x="260" y="410">power</text>
+    <g class="step" transform="translate(204 445)"><circle r="15"/><text y="6">5</text></g>
+    <text class="cmd" x="248" y="452">mac</text>
+  </g>
+  <g id="pc-repeat">
+    <path class="line" d="M654 132.6 A43 43 0 1 1 706 132.6"/>
+    <g class="step" transform="translate(660 27)"><circle r="15"/><text y="6">8</text></g>
+    <text class="cmd" x="698" y="34">pc</text>
+  </g>
+  <g id="pc-sleep">
+    <path class="line" d="M704 276 Q820 424 704 572"/>
+    <g class="step" transform="translate(836 408)">
+      <circle cx="-40" r="15"/><text x="-40" y="6">9</text>
+      <circle r="15"/><text y="6">11</text>
+      <circle cx="40" r="15"/><text x="40" y="6">13</text>
+    </g>
+    <text class="cmd" x="836" y="451">power</text>
+  </g>
+  <g id="pc-wake">
+    <path class="line" d="M656 572 Q540 424 656 276"/>
+    <g class="step" transform="translate(644 403)"><circle r="15"/><text y="6">10</text></g>
+    <text class="cmd" x="700" y="410">power</text>
+    <g class="step" transform="translate(644 445)"><circle r="15"/><text y="6">12</text></g>
+    <text class="cmd" x="682" y="452">pc</text>
+  </g>
+
+  <!-- The crossing has no junction. -->
+  <g id="sleeping-mac-to-pc">
+    <path class="line" d="M293.75 590.25 L626.25 257.75"/>
+    <g class="step" transform="translate(363 562)"><circle r="15"/><text y="6">7</text></g>
+    <text class="cmd" x="401" y="569">pc</text>
+  </g>
+  <path class="gap" stroke-width="10" d="M447 411 L473 437"/>
+  <g id="sleeping-pc-to-mac">
+    <path class="line" d="M626.25 590.25 L293.75 257.75"/>
+    <g class="step" transform="translate(516 562)"><circle r="15"/><text y="6">14</text></g>
+    <text class="cmd" x="560" y="569">mac</text>
+  </g>
+  <g id="awake-mac-to-pc">
+    <path class="line" d="M312 180 Q460 116 608 180"/>
+    <g class="step" transform="translate(440 117)"><circle r="15"/><text y="6">15</text></g>
+    <text class="cmd" x="478" y="124">pc</text>
+  </g>
+  <g id="awake-pc-to-mac">
+    <path class="line" d="M608 228 Q460 292 312 228"/>
+    <g class="step" transform="translate(434 292)"><circle r="15"/><text y="6">16</text></g>
+    <text class="cmd" x="478" y="299">mac</text>
+  </g>
+</svg>

@@ -7,6 +7,50 @@ trap 'rm -rf -- "$state_dir"' EXIT
 helper=/dev/null
 fail() { print -u2 -- "FAIL - $*"; exit 1; }
 
+# Exercise the CLI parser with a fake dispatcher, even for retired commands.
+(
+    dispatch() { print -r -- "dispatch $*"; }
+    guide=$(main) || fail 'default help failed'
+    [[ $guide == *'./uwu-display.zsh [command]'* && $guide == *'WARNING'* ]] ||
+        fail 'missing usage or live test warning'
+    for arg in help -h --help; do
+        output=$(main "$arg") && [[ $output == "$guide" ]] || fail "help alias $arg"
+    done
+    for command_name in pc power mac state input status doctor verify install restart stop uninstall; do
+        [[ $guide == *$'\n  '"$command_name "* ]] || fail "missing help for $command_name"
+        [[ $(main "$command_name") == "dispatch $command_name" ]] || fail "routing $command_name"
+    done
+    for arg in toggle invalid; do
+        output=$(main "$arg" 2>"$state_dir/error")
+        [[ $? == 2 && -z $output && $(<"$state_dir/error") == *'./uwu-display.zsh help'* ]] ||
+            fail "invalid command $arg"
+    done
+    main verify extra >/dev/null 2>&1
+    [[ $? == 2 ]] || fail 'extra arguments accepted'
+    main test extra >/dev/null 2>&1
+    [[ $? == 2 ]] || fail 'extra test arguments accepted'
+    [[ $(main _key 1-2-3 power 1234567890123 1) == 'dispatch power 1 1-2-3' ]] ||
+        fail 'native event routing'
+) || exit 1
+print 'PASS - default help, aliases, command routing and retired commands'
+
+# Point the runner at fixtures so testing the CLI never recurses into this suite.
+(
+    controller="$state_dir/mock repo/uwu-display.zsh"
+    suites_dir="${controller:h}/tests"
+    mkdir -p "$suites_dir" || fail 'test fixture setup'
+    [[ $(main help) == *$'\n  test '* ]] || fail 'missing test help'
+    main test >/dev/null 2>&1 && fail 'empty test directory passed'
+    print 'exit 1' > "$suites_dir/first.zsh"
+    print 'print second' > "$suites_dir/second suite.zsh"
+    output=$(main test 2>&1)
+    [[ $? == 1 && $output == *'FAIL - tests/first.zsh'* && $output == *$'\nsecond\n'* ]] ||
+        fail 'runner missed a failure or skipped the next suite'
+    print 'exit 0' > "$suites_dir/first.zsh"
+    main test >/dev/null || fail 'passing suites rejected'
+) || exit 1
+print 'PASS - offline suite discovery, failure reporting and continued execution'
+
 # A live PID and a stale reply must not pass a new challenge.
 event_file="$state_dir/listener.1-2-3"
 print '1-2-3' > "$state_dir/listener"
@@ -96,6 +140,49 @@ for initial in mac:on mac:off pc:on pc:off; do
 done
 print 'PASS - 24 routes across all 12 transitions'
 
+# Diagnostics distinguish live power from a stale cache without waking a display.
+reset_display 18 off dim
+remember_state mac:off
+[[ $(dispatch status) == dim && $(dispatch state) == pc:on ]] ||
+    fail 'dim Windows output not reported correctly'
+hdmi=''
+output=$(dispatch state 2>"$state_dir/error")
+[[ $? == 2 && $output == mac:off && $(<"$state_dir/error") == *'last saved state'* ]] ||
+    fail 'cached reading not explicitly marked'
+hdmi=15
+dispatch state >/dev/null 2>&1 && fail 'display state inferred for DisplayPort'
+dispatch power >/dev/null 2>&1 && fail 'power accepted on DisplayPort'
+[[ $mac_power == off && ! -s $state_dir/tasks && $switches == 0 ]] ||
+    fail 'diagnostics or unsupported input changed a display'
+print 'PASS - live, dimmed and cached readings and DisplayPort refusal'
+
+# Start on Windows so the setup state differs from the first numbered step.
+(
+    doctor() { :; }
+    wait_for_listener() { event_ms=123; }
+    reset_display 18 on on
+    dispatch verify > "$state_dir/verify.log" || fail 'simulated verification'
+    rows=("${(@f)$(grep '^Step ' "$state_dir/verify.log")}")
+    (( $#rows == 16 )) || fail 'verification step count'
+    previous=mac:on
+    n=0
+    for verb in mac power power power mac power pc pc power power power pc power mac pc mac; do
+        (( ++n ))
+        expected=$(next_state "$verb" "$previous") || fail "invalid step $n"
+        printf -v number '%2d' "$n"
+        [[ $rows[n] == "Step $number / 16   [$previous] -> [$expected]   ($verb)" ]] ||
+            fail "unexpected transition in $rows[n]"
+        previous=$expected
+    done
+    grep -Fqx 'Restoring [pc:on].' "$state_dir/verify.log" &&
+        [[ $hdmi == 18 && $(last_state) == pc:on ]] || fail 'verification restoration'
+    wait_for_listener() { return 1; }
+    dispatch verify > "$state_dir/verify.log" 2>&1 && fail 'missed listener failure'
+    grep -Fq 'Verification failed at step 2' "$state_dir/verify.log" &&
+        [[ $hdmi == 18 && $(last_state) == pc:on ]] || fail 'restoration after failed verification'
+) || exit 1
+print 'PASS - 16 verification steps and restoration after success or failure'
+
 reset_display 17 on on
 remember_state mac:off
 print "$$ wake $((key_ms - 100)) $((key_ms - 5000)) notification" > "$event_file"
@@ -118,6 +205,21 @@ for target in mac pc; do
     dispatch "$target" >/dev/null || fail "failed late wake for $target"
     [[ $(observe_state "$hdmi") == "$target:on" ]] || fail "cached dark $target"
 done
+# An already-selected output can sleep during DDC recovery too.
+(
+    reset_display 18 on on
+    read_input() {
+        if [[ ! -e $state_dir/late ]]; then
+            : > "$state_dir/late"
+            print off > "$state_dir/pc"
+        fi
+        print 18
+    }
+    dispatch pc >/dev/null && [[ $(query_pc) == on && $(last_state) == pc:on ]] ||
+        fail 'repeat PC press cached a dark output as awake'
+    [[ $(<"$state_dir/tasks") == DisplayWake && $switches == 0 ]] ||
+        fail 'repeat PC press should wake once without an HDMI write'
+) || exit 1
 for fault_type in manual offline; do
     reset_display 17 on on
     fault=$fault_type
@@ -144,6 +246,34 @@ dispatch_hotkey 1-2-3 power "$key_ms" 1 >/dev/null 2>&1 && fail 'unsafe queued t
 [[ $(<"$state_dir/tasks") == DisplaySleep ]] || fail 'agent repeated uncertain write'
 dispatch mac >/dev/null && [[ $hdmi == 17 ]] || fail 'Terminal control after agent failure'
 print 'PASS - native timestamps, session tokens, queued failures and Terminal recovery'
+
+# A key waiting in Swift can reach the shell after a Terminal diagnostic.
+(
+    doctor() { :; }
+    for diagnostic in state input status doctor; do
+        reset_display 17 on ''
+        dispatch_hotkey 1-2-3 pc "$key_ms" 0 >/dev/null 2>&1 && fail 'offline PC selected'
+        print on > "$state_dir/pc"
+        dispatch "$diagnostic" >/dev/null || fail "$diagnostic fixture"
+        dispatch_hotkey 1-2-3 power "$key_ms" 1 >/dev/null 2>&1 &&
+            fail "$diagnostic cleared the failed PC selection"
+        [[ $mac_power == on ]] || fail "slept wrong display after $diagnostic"
+
+        reset_display 18 on on
+        fault=timeout
+        dispatch_hotkey 1-2-3 power "$key_ms" 0 >/dev/null 2>&1 && fail 'timeout accepted'
+        fault=''
+        dispatch "$diagnostic" >/dev/null || fail "$diagnostic after timeout"
+        dispatch_hotkey 1-2-3 power "$key_ms" 1 >/dev/null 2>&1 &&
+            fail "$diagnostic cleared an uncertain power request"
+        [[ $(<"$state_dir/tasks") == DisplaySleep ]] || fail 'repeated uncertain request'
+    done
+    dispatch_hotkey 1-2-3 power "$key_ms" 0 >/dev/null || fail 'fresh press after timeout'
+    dispatch state >/dev/null && dispatch input >/dev/null || fail 'diagnostic chain'
+    dispatch_hotkey 1-2-3 power "$key_ms" 1 >/dev/null && [[ $(query_pc) == on ]] ||
+        fail 'diagnostics blocked a safe queued power press'
+) || exit 1
+print 'PASS - diagnostics preserve queued Power safeguards'
 
 # Hold the first dispatch until a second real queue ticket exists.
 functions[perform_action]=$functions[run_action]

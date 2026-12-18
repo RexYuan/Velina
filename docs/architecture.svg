@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="800" viewBox="0 0 572 715"
+     role="img" aria-labelledby="title desc">
+  <title id="title">How Velina controls the shared display</title>
+  <desc id="desc">The Wooting UwU sends F16 through F18 over USB to the Swift login agent. The agent and Terminal both run uwu-display.zsh on the Mac. The script manages the Mac output locally, runs Windows display tasks over SSH via diy, and selects the Samsung G80HS input through BetterDisplay DDC. The Mac supplies video on HDMI 1 and Windows on HDMI 2.</desc>
+  <defs>
+    <style>
+      text { text-anchor: middle; fill: #18293c; font: 600 15px 'Helvetica Neue', Arial, sans-serif }
+      .paper { fill: #fff }
+      .edges { fill: none; stroke: #374b61; stroke-width: 1.65; marker-end: url(#arrow) }
+      .tip { fill: #374b61 }
+      .video { stroke: #3363c6; stroke-dasharray: 1 5; stroke-linecap: round; marker-end: url(#hdmi) }
+      .video-tip, .port { fill: #2655bf }
+      .box { fill: #f7f9fc; stroke: #90a2b8; stroke-width: 1.3 }
+      .icon { fill: #263e59 }
+      .agent { fill: none; stroke: #2655bf; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
+      .controller { fill: #162e46; stroke: #162e46 }
+      .script, .key { font: 600 13.5px ui-monospace, Menlo, Consolas, monospace; letter-spacing: -.2px }
+      .script { fill: #fff }
+      .host { font-size: 13.5px; font-weight: 500; fill: #bcd8ee }
+      .screen { fill: #e4f7f1; stroke: #0a8172; stroke-width: 1.6 }
+      .stand { stroke: #0a8172; stroke-width: 2; fill: none; stroke-linecap: round }
+      .screen-name { fill: #0d524c }
+      .label, .detail { font-size: 14px; font-weight: 500; fill: #374b61 }
+      .detail { font-size: 13.5px }
+      .port { font-size: 13px; letter-spacing: .55px }
+      .base { fill: #aebcd0 }
+      .face { fill: #f7f9fc; stroke: #a1b1c8 }
+      .code { fill: #edf2f8 }
+      @media (max-width: 480px) {
+        .label, .port { font-size: 15.5px }
+        .detail, .host, .script, .key { font-size: 14.5px }
+        .edges { stroke-width: 2 }
+      }
+      @media (prefers-color-scheme: dark) {
+        text { fill: #edf3fa }
+        .paper { fill: #0d1117 }
+        .edges { stroke: #afc1d5 }
+        .tip { fill: #afc1d5 }
+        .video, .agent { stroke: #9abaff }
+        .video-tip, .port { fill: #9abaff }
+        .box { fill: #151e2c; stroke: #7088a4 }
+        .icon { fill: #cad8eb }
+        .controller { fill: #1e3e62; stroke: #89b9f0 }
+        .screen { fill: #103430; stroke: #48c8b1 }
+        .stand { stroke: #48c8b1 }
+        .screen-name { fill: #b1f2e3 }
+        .label, .detail { fill: #cbd8eb }
+        .base { fill: #63738e }
+        .face { fill: #202c3e; stroke: #7c8ea9 }
+        .code { fill: #243347 }
+      }
+    </style>
+    <marker id="arrow" viewBox="0 0 12 10" refX="12" refY="5" markerWidth="11" markerHeight="10"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path class="tip" d="M0 0 12 5 0 10Z"/>
+    </marker>
+    <marker id="hdmi" viewBox="0 0 12 10" refX="12" refY="5" markerWidth="11" markerHeight="10"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path class="video-tip" d="M0 0 12 5 0 10Z"/>
+    </marker>
+    <g id="keycap">
+      <rect class="base" x="-19" y="-12" width="38" height="26" rx="5"/>
+      <rect class="face" x="-19" y="-12" width="38" height="23.5" rx="5" stroke-width="1"/>
+    </g>
+  </defs>
+  <rect class="paper" width="572" height="715"/>
+
+  <!-- Commands enter the controller from above. DDC runs straight to the monitor. -->
+  <g class="edges">
+    <path id="keypad_agent" d="M190 74 V173"/>
+    <path id="agent_controller" d="M190 250 V262 Q190 270 198 270 H256 Q264 270 264 278 V287"/>
+    <path id="terminal_controller" d="M382 250 V262 Q382 270 374 270 H316 Q308 270 308 278 V287"/>
+    <path id="controller_mac" d="M253 362 V374 Q253 382 245 382 H113 Q105 382 105 390 V463"/>
+    <path id="controller_monitor" d="M286 362 V639"/>
+    <path id="controller_win" d="M319 362 V374 Q319 382 327 382 H459 Q467 382 467 390 V463"/>
+    <path id="mac_monitor" class="video" d="M105 538 V614 Q105 622 113 622 H245 Q253 622 253 630 V639"/>
+    <path id="win_monitor" class="video" d="M467 538 V614 Q467 622 459 622 H327 Q319 622 319 630 V639"/>
+  </g>
+
+  <!-- The keypad and platform marks echo the physical layout diagram. -->
+  <rect class="box" x="114" y="26" width="152" height="48" rx="8"/>
+  <g transform="translate(126 42)">
+    <rect class="icon" width="28" height="16" rx="3"/>
+    <path class="paper" d="M2 2h7v8H2z M10.5 2h7v8h-7z M19 2h7v8h-7z"/>
+    <path fill="#f67d8a" d="M2 12h7v2H2z M10.5 12h7v2h-7z M19 12h7v2h-7z"/>
+  </g>
+  <text x="209" y="55.5">Wooting UwU</text>
+
+  <rect class="box" x="114" y="178" width="152" height="72" rx="8"/>
+  <path class="agent" d="M132 214h6l4-10 6 20 4-10h6"/>
+  <text x="206" y="209">Swift login<tspan x="206" dy="20">agent</tspan></text>
+
+  <rect class="box" x="306" y="202" width="152" height="48" rx="8"/>
+  <rect class="icon" x="330" y="216" width="25" height="20" rx="4"/>
+  <path class="paper" d="M335 220l6 6-6 6v-3l3-3-3-3z M343 229h7v2h-7z"/>
+  <text x="399" y="231.5">Terminal</text>
+
+  <rect class="controller" x="210" y="290" width="152" height="72" rx="8" stroke-width="1.6"/>
+  <text class="script" x="286" y="322">uwu-display.zsh</text>
+  <text class="host" x="286" y="342">on Mac</text>
+
+  <rect class="box" x="29" y="466" width="152" height="72" rx="8"/>
+  <path class="icon" transform="translate(42 489) scale(1.04)" d="M17.05 12.536c.03 3.13 2.745 4.17 2.775 4.185-.023.073-.434 1.49-1.433 2.95-.864 1.26-1.761 2.515-3.173 2.54-1.39.026-1.838-.825-3.428-.825-1.59 0-2.087.8-3.402.85-1.364.052-2.402-1.365-3.273-2.62-1.78-2.565-3.14-7.25-1.314-10.418.907-1.573 2.528-2.568 4.287-2.594 1.34-.025 2.604.9 3.428.9.823 0 2.365-1.114 3.99-.95.68.029 2.59.275 3.817 2.07-.099.061-2.28 1.33-2.256 3.912zM14.44 4.839c.724-.878 1.211-2.1 1.078-3.319-1.043.042-2.306.695-3.054 1.57-.67.777-1.259 2.02-1.1 3.213 1.163.09 2.352-.59 3.076-1.464z"/>
+  <text x="116" y="497">Mac</text>
+  <text class="detail" x="116" y="517">display output</text>
+
+  <rect class="box" x="391" y="466" width="152" height="72" rx="8"/>
+  <path class="icon" d="M405 491h10v10h-10z M417 491h10v10h-10z M405 503h10v10h-10z M417 503h10v10h-10z"/>
+  <text x="480" y="497">Windows</text>
+  <text class="detail" x="480" y="517">display output</text>
+
+  <path class="stand" d="M286 690v10 M266 700h40"/>
+  <rect class="screen" x="210" y="642" width="152" height="48" rx="5"/>
+  <text class="screen-name" x="286" y="671.5">Samsung G80HS</text>
+
+  <!-- The break on each vertical connection makes room for its label. -->
+  <g class="paper">
+    <rect x="115" y="106" width="150" height="40"/>
+    <rect x="35" y="400" width="140" height="28"/>
+    <rect x="410" y="398" width="114" height="32"/>
+    <rect x="208" y="488" width="156" height="28"/>
+    <rect x="67" y="576" width="76" height="28"/>
+    <rect x="429" y="576" width="76" height="28"/>
+  </g>
+  <text class="label" x="135" y="131">USB</text>
+  <use href="#keycap" x="181" y="126"/>
+  <use href="#keycap" x="237" y="126"/>
+  <text class="key" x="181" y="131">F16</text>
+  <text class="label" x="209" y="131">–</text>
+  <text class="key" x="237" y="131">F18</text>
+  <text class="label" x="105" y="419">Local commands</text>
+  <text class="label" x="445" y="419">SSH via</text>
+  <rect class="code" x="478" y="402" width="39" height="24" rx="4"/>
+  <text class="key" x="497.5" y="419">diy</text>
+  <text class="label" x="286" y="507">BetterDisplay DDC</text>
+  <text class="port" x="105" y="595">HDMI 1</text>
+  <text class="port" x="467" y="595">HDMI 2</text>
+</svg>

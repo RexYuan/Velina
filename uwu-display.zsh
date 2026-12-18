@@ -1,7 +1,7 @@
-#!/bin/zsh
+#!/bin/zsh -f
 # UwU for Mac Studio + Windows via ssh diy + one Samsung G80HS.
 # Bind the three keys to pc, power, mac. Only display power is changed.
-# doctor checks prerequisites. verify runs a visible, opt-in hardware test.
+# test runs offline suites. doctor checks prerequisites. verify exercises hardware.
 # install enables the optional per-user hotkey agent. Terminal works independently.
 emulate -R zsh
 setopt PIPE_FAIL
@@ -120,33 +120,6 @@ request_task() {
     run_pc "schtasks /run /tn $1"
 }
 
-test_pc() {
-    local before during after
-    before=$(query_pc) || { print -u2 'Initial query failed. No display command sent.'; return 1; }
-    print -r -- "Before sleep: $before"
-    if [[ $before == off ]]; then
-        print -u2 'Windows already reports off. Wake it first and retry.'
-        return 1
-    fi
-    request_task DisplaySleep || return 1
-    {
-        sleep 7
-        during=$(query_pc) || during=unknown
-        print -r -- "After sleep:  $during"
-    } always {
-        request_task DisplayWake || { print -u2 'Wake request failed. Move the PC mouse.'; return 1; }
-    }
-    sleep 5
-    after=$(query_pc) || after=unknown
-    print -r -- "After wake:   $after"
-    if [[ $during == off && $after == on ]]; then
-        print 'PASS - Windows reported the expected transitions.'
-    else
-        print -u2 'Unexpected readings. Do not bind the toggle yet.'
-        return 1
-    fi
-}
-
 # These are the only four logical states. An outer key sets its own target
 # regardless of the previous state, so even an unknown source is recoverable.
 next_state() {
@@ -224,15 +197,7 @@ show_state() {
     return 2
 }
 
-# Legacy Windows-only toggle ignores the current HDMI input.
-pc_toggle() {
-    local current target
-    current=$(observe_state 18) || return 1
-    target=$(next_state power "$current") || return 1
-    set_pc_display "${target#*:}"
-}
-
-# Only the power key or the explicit Windows-only commands can request sleep.
+# Only the power action can request sleep.
 set_pc_display() {
     local target=$1 task attempt observed report
     case $target in
@@ -846,25 +811,25 @@ select_input() {
             print -u2 "Requested $label but could not confirm the HDMI input."
             return 1
         }
-        # The output can sleep while HDMI negotiates. A new wake is safe
-        # only after a positive off reading and a fresh input confirmation.
-        observed=$(observe_state "$wanted") || return 1
-        if [[ $observed == "$1:off" ]]; then
-            [[ $(read_input probe) == "$wanted" ]] || {
-                print -u2 "Lost $label before wake. No wake sent."
-                return 1
-            }
-            if [[ $1 == pc ]]; then
-                set_pc_display on || return 1
-            else
-                wake_mac || return 1
-            fi
-        fi
+    fi
+    # Even without an HDMI write, the output can sleep while DDC recovers.
+    # Wake again only on a positive off reading and fresh input confirmation.
+    observed=$(observe_state "$wanted") || return 1
+    if [[ $observed == "$1:off" ]]; then
         [[ $(read_input probe) == "$wanted" ]] || {
-            print -u2 "Lost $label during power confirmation."
+            print -u2 "Lost $label before wake. No wake sent."
             return 1
         }
+        if [[ $1 == pc ]]; then
+            set_pc_display on || return 1
+        else
+            wake_mac || return 1
+        fi
     fi
+    [[ $(read_input probe) == "$wanted" ]] || {
+        print -u2 "Lost $label during power confirmation."
+        return 1
+    }
     print -r -- "$label selected."
 }
 
@@ -905,8 +870,20 @@ take_ticket() {
     return 0
 }
 
+# The previous ticket either completed, failed to select an intended HDMI
+# input, or left no matching record because its outcome is unknown.
+inherit_power_guard() {
+    local prev=''
+    [[ -f "$state_dir/completed" ]] && prev=$(<"$state_dir/completed")
+    case "$prev" in
+        "$(( serial - 1 ))") return 0 ;;
+        "$(( serial - 1 )) 17"|"$(( serial - 1 )) 18") required_input=${prev##* } ;;
+        *) return 1 ;;
+    esac
+}
+
 wait_turn() {
-    local first stale_fd prev head='' until_time
+    local first stale_fd head='' until_time
     local -a entries
     while true; do
         entries=( "$state_dir"/pending.<->(Nn) )
@@ -932,13 +909,10 @@ wait_turn() {
         zselect -t 4 || :
     done
     if [[ $1 == power ]] && (( queued )); then
-        prev=''
-        [[ -f "$state_dir/completed" ]] && prev=$(<"$state_dir/completed")
-        case "$prev" in
-            "$(( serial - 1 ))") ;;
-            "$(( serial - 1 )) 17"|"$(( serial - 1 )) 18") required_input=${prev##* } ;;
-            *) print -u2 'Previous action has an uncertain outcome. Power cancelled.'; return 1 ;;
-        esac
+        inherit_power_guard || {
+            print -u2 'Previous action has an uncertain outcome. Power cancelled.'
+            return 1
+        }
     fi
     return 0
 }
@@ -966,12 +940,16 @@ dispatch() {
         run_action "$1" || rc=$?
         # A queued Power can reconcile a failed read. Preserve a failed
         # selection's intended HDMI, and never retry an uncertain toggle.
-        if (( rc != 0 )); then
+        if [[ $1 == (input|status|state|doctor) ]]; then
+            # A diagnostic can run while Power is still waiting in Swift.
+            # Carry the guard forward, leaving an uncertain result unmarked.
+            (( serial == 1 )) || inherit_power_guard || return "$rc"
+        elif (( rc != 0 )); then
             (( unconfirmed_power )) && return "$rc"
             case "$1" in
                 pc) required_input=18 ;;
                 mac) required_input=17 ;;
-                power|input|status|state|doctor) ;;
+                power) ;;
                 *) return "$rc" ;;
             esac
         else
@@ -1203,7 +1181,7 @@ wait_for_listener() {
 # Optional live exercise. Use the same implementations as the physical buttons.
 # OFF is verified by the selected OS. DDC can disappear during display sleep.
 verify_display() {
-    local original start expected verb pair actual hdmi wanted n=0 rc=0 sleep_event=0
+    local original start expected verb pair actual saved input wanted n=0 rc=0 sleep_event=0
     local -a walk=(
         mac=mac:on power=mac:off power=mac:on power=mac:off mac=mac:on
         power=mac:off pc=pc:on pc=pc:on power=pc:off power=pc:on
@@ -1219,14 +1197,16 @@ verify_display() {
     }
     print 'Testing both displays. Leave the mouse and keyboard idle until completion.'
     {
+        print -r -- "Setup          [$start] -> [mac:on]   (mac)"
         source_key mac || return 1
+        actual=mac:on
         sleep 3
         for pair in "$walk[@]"; do
             (( ++n ))
             integer key_ms=$(( EPOCHREALTIME * 1000 ))
             verb=${pair%%=*}
             expected=${pair#*=}
-            print -r -- "Step $n / $#walk   $verb -> $expected"
+            printf 'Step %2d / %d   [%s] -> [%s]   (%s)\n' "$n" "$#walk" "$actual" "$expected" "$verb"
             if [[ $verb == power ]]; then
                 power_key || { rc=1; break; }
             else
@@ -1240,23 +1220,24 @@ verify_display() {
             elif (( n == 3 )); then
                 wait_for_listener on "$key_ms" "$sleep_event" || { rc=1; break; }
             fi
-            hdmi=$(read_input source) || hdmi=''
+            input=$(read_input source) || input=''
             if [[ $expected == mac:* ]]; then wanted=17; else wanted=18; fi
-            if [[ -n $hdmi && $hdmi != "$wanted" ]] ||
-               [[ -z $hdmi && $expected == *:on ]]; then
+            if [[ -n $input && $input != "$wanted" ]] ||
+               [[ -z $input && $expected == *:on ]]; then
                 print -u2 'Unexpected or unreadable HDMI input.'
                 rc=1
                 break
             fi
             actual=$(observe_state "$wanted") || { rc=1; break; }
-            if [[ $actual != "$expected" || $(last_state) != "$expected" ]]; then
-                print -u2 "Expected $expected. Observed $actual."
+            saved=$(last_state) || saved=unknown
+            if [[ $actual != "$expected" || $saved != "$expected" ]]; then
+                print -u2 "Expected [$expected]. Observed [$actual]. Cached [$saved]."
                 rc=1
                 break
             fi
         done
     } always {
-        print "Restoring ${start%:*} with the screen on."
+        print -r -- "Restoring [$start]."
         source_key "${start%:*}" || rc=1
     }
     if (( rc != 0 || n != $#walk )); then
@@ -1271,8 +1252,6 @@ run_action() {
         install|restart|uninstall|stop) manage_agent "$1"; return $? ;;
         input) read_input || { print -u2 'No confirmed HDMI input.'; return 1; }; return 0 ;;
         status) query_pc; return $? ;;
-        toggle) pc_toggle; return $? ;;
-        test) test_pc; return $? ;;
     esac
     prepare_helper || return 1
     if [[ $1 == state ]]; then show_state; return $?; fi
@@ -1286,13 +1265,90 @@ run_action() {
     esac
 }
 
+# Keep offline suites out of the live display queue. Each gets a fresh shell.
+run_tests() {
+    local suite failed=0
+    local -a suites=( "${controller:h}"/tests/*.zsh(N-.) )
+    if (( $#suites == 0 )); then
+        print -u2 -r -- "No test suites found in ${controller:h}/tests."
+        return 1
+    fi
+    for suite in "${suites[@]}"; do
+        print -r -- "Running tests/${suite:t}"
+        if ! /bin/zsh -f "$suite"; then
+            print -u2 -r -- "FAIL - tests/${suite:t}"
+            (( ++failed ))
+        fi
+    done
+    if (( failed )); then
+        print -u2 -- "FAIL - $failed of $#suites offline test suites failed."
+        return 1
+    fi
+    print "PASS - all offline suites passed ($#suites/$#suites)."
+}
+
+show_help() {
+    cat <<'HELP'
+Velina — control one display shared by Mac and Windows
+
+Usage
+  ./uwu-display.zsh [command]
+  Run without a command or use help, -h or --help to show this guide.
+
+Display controls
+  pc         F16   Select Windows (HDMI 2) and wake its display.
+  power      F17   Sleep or wake the current output without switching inputs.
+  mac        F18   Select Mac (HDMI 1) and wake its display.
+
+Status and diagnostics
+  state      Show the selected source and power, e.g. mac:on or pc:off.
+             A cached reading is marked and returns exit code 2.
+  input      Read the live HDMI input (17 = Mac, 18 = Windows).
+  status     Query Windows display power over SSH (on, off or dim).
+  test       Run all offline suites in tests/*.zsh without contacting devices.
+  doctor     Check the listener, hotkeys if installed, HDMI, SSH and tasks
+             without switching inputs or blanking the screen.
+
+Login agent
+  install    Enable F16–F18 now and at login.
+  restart    Reload the installed agent after an update or stop.
+  stop       Stop hotkeys and the listener until restart or next login.
+  uninstall  Remove the Mac login agent. Terminal controls remain available.
+
+Live hardware test
+  verify     WARNING — tests all 12 transitions and the Mac listener.
+             Switches inputs and blanks the screen repeatedly.
+             Start with the display awake. Keep the keyboard and mouse idle.
+             Velina attempts to restore the original input awake.
+
+Examples
+  ./uwu-display.zsh doctor
+  ./uwu-display.zsh state
+  ./uwu-display.zsh mac
+HELP
+}
+
+main() {
+    # Internal agent events carry metadata. Public commands take no arguments.
+    if [[ $1 == _key ]]; then
+        shift
+        dispatch_hotkey "$@"
+        return $?
+    fi
+    if (( $# > 1 )); then
+        print -u2 'Expected a single command. Run ./uwu-display.zsh help.'
+        return 2
+    fi
+    case "${1-help}" in
+        help|-h|--help) show_help ;;
+        test) run_tests ;;
+        _agent) run_agent ;;
+        pc|power|mac|state|input|status|doctor|verify|install|restart|uninstall|stop) dispatch "$1" ;;
+        *) print -u2 -r -- "Unknown command '$1'. Run ./uwu-display.zsh help."; return 2 ;;
+    esac
+}
+
 # Allow the offline test suite to load functions without dispatching a key.
 [[ $ZSH_EVAL_CONTEXT == *:file ]] && return 0
-
-case "${1:-status}" in
-    _agent) run_agent ;;
-    _key) shift; dispatch_hotkey "$@" ;;
-    pc|power|mac|state|input|status|doctor|verify|install|restart|uninstall|stop|test|toggle) dispatch "${1:-status}" ;;
-    *) print -u2 'Usage: uwu-display.zsh pc|power|mac|state|input|status|doctor|verify|install|restart|uninstall|stop|test|toggle'; exit 2 ;;
-esac
+main "$@"
 

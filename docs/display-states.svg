@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="480" viewBox="-74.43 -2 337.5 375"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Display states and hotkeys</title>
+  <desc id="desc">Any state represents all four starting states. F16 (PC) selects pc:on and F18 (Mac) selects mac:on. F17 (Power) switches the selected output between on and off.</desc>
+  <defs>
+    <style>
+      text { text-anchor: middle; fill: #18293c; font-family: 'Helvetica Neue', Arial, sans-serif }
+      .paper { fill: #fff }
+      .line { fill: none; stroke: #374b61; stroke-width: 1.5; marker-end: url(#arrow) }
+      .tip { fill: #374b61 }
+      .any { fill: #f7f9fc; stroke: #708097 }
+      .awake { fill: #e4f7f1; stroke: #0a8172 }
+      .asleep { fill: #eff1fb; stroke: #6571a3 }
+      .sun { stroke: #087266 }
+      .moon { fill: #525f96 }
+      .state, .key { font: 600 12px ui-monospace, Menlo, Consolas, monospace; letter-spacing: -.3px }
+      .action { font-size: 12.5px; font-weight: 500; fill: #374b61 }
+      .base { fill: #aebcd0 }
+      .face { fill: #f7f9fc; stroke: #a1b1c8 }
+      @media (prefers-color-scheme: dark) {
+        text { fill: #edf3fa }
+        .paper { fill: #0d1117 }
+        .line { stroke: #afc1d5 }
+        .tip { fill: #afc1d5 }
+        .any { fill: #151e2c; stroke: #9eb1c9 }
+        .awake { fill: #103430; stroke: #48c8b1 }
+        .asleep { fill: #21283e; stroke: #9ba9df }
+        .sun { stroke: #60e0c7 }
+        .moon { fill: #b6c2fa }
+        .action { fill: #cbd8eb }
+        .base { fill: #63738e }
+        .face { fill: #202c3e; stroke: #7c8ea9 }
+      }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="8"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path class="tip" d="M0 0 10 5 0 10Z"/>
+    </marker>
+    <marker id="reverse" viewBox="0 0 10 10" refX="0" refY="5" markerWidth="9" markerHeight="8"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path class="tip" d="M10 0 0 5 10 10Z"/>
+    </marker>
+    <g id="keycap">
+      <rect class="base" x="-16.5" y="-10.5" width="33" height="23" rx="4.5"/>
+      <rect class="face" x="-16.5" y="-10.5" width="33" height="20.5" rx="4.5" stroke-width=".85"/>
+    </g>
+    <g id="on">
+      <circle class="awake" r="38" stroke-width="1.6"/>
+      <g class="sun" transform="translate(0 -11) scale(.55)" fill="none" stroke-width="2.7" stroke-linecap="round">
+        <circle r="8"/>
+        <path d="M0-16v3 M0 13v3 M-16 0h3 M13 0h3 M-11.3-11.3l2.1 2.1 M9.2 9.2l2.1 2.1 M11.3-11.3L9.2-9.2 M-9.2 9.2l-2.1 2.1"/>
+      </g>
+    </g>
+    <g id="off">
+      <circle class="asleep" r="38" stroke-width="1.6"/>
+      <path class="moon" transform="translate(0 -11) scale(.55)" d="M-1-14A14 14 0 1 0 14 1A12 12 0 0 1-1-14Z"/>
+    </g>
+  </defs>
+  <rect class="paper" x="-74.43" y="-2" width="337.5" height="375"/>
+  <rect class="any" x="40.32" y="20" width="108" height="42" rx="21" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="94.32" y="46" font-size="14.5" font-weight="600">Any state</text>
+
+  <g class="line">
+    <path d="M70.165 62 C44 90 37.063 97 37.063 131.906"/>
+    <path d="M118.476 62 C144.64 90 151.578 97 151.578 131.906"/>
+    <path marker-start="url(#reverse)" d="M37.063 207.906 V275.266"/>
+    <path marker-start="url(#reverse)" d="M151.578 207.906 V275.266"/>
+  </g>
+
+  <use href="#on" x="37.063" y="169.906"/>
+  <use href="#on" x="151.578" y="169.906"/>
+  <use href="#off" x="37.063" y="313.266"/>
+  <use href="#off" x="151.578" y="313.266"/>
+  <text class="state" x="37.063" y="182.906">[pc:on]</text>
+  <text class="state" x="151.578" y="182.906">[mac:on]</text>
+  <text class="state" x="37.063" y="326.266">[pc:off]</text>
+  <text class="state" x="151.578" y="326.266">[mac:off]</text>
+
+  <g transform="translate(-40 95)">
+    <use href="#keycap"/>
+    <text class="key" y="4">F16</text>
+    <text class="action" x="36" y="4.5">(PC)</text>
+  </g>
+  <g transform="translate(180 95)">
+    <use href="#keycap"/>
+    <text class="key" y="4">F18</text>
+    <text class="action" x="39" y="4.5">(Mac)</text>
+  </g>
+  <g transform="translate(-40 241.586)">
+    <use href="#keycap"/>
+    <text class="key" y="4">F17</text>
+    <text class="action" x="45" y="4.5">(Power)</text>
+  </g>
+  <g transform="translate(180 241.586)">
+    <use href="#keycap"/>
+    <text class="key" y="4">F17</text>
+    <text class="action" x="45" y="4.5">(Power)</text>
+  </g>
+</svg>
