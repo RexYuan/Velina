@@ -1,31 +1,19 @@
-# Velina
+# Velina development guide
 
-Read README.md for setup and key bindings. The Wooting UwU connects to the Mac. The native Swift login agent receives the keys assigned in Wootility and runs the local zsh controller. Terminal commands remain available with or without the agent. The Mac controls one Samsung Odyssey G80HS shared with Windows. Both computers stay awake.
+Start with the [README](README.md) for setup and controls. Check [verification results](README.md#verification-results) and resume at the first unchecked [hardware check](README.md#when-the-uwu-arrives). Record new evidence there with the tested revision. Preserve the [four-state behavior](README.md#display-states) and [failure handling](README.md#edge-cases).
 
-## Milestone commits
+## Implementation map
 
-After completing each major milestone in Velina, run the relevant checks and automatically commit the milestone's changes locally. Review the staged diff and leave unrelated work untouched. Push only when the user requests it.
+- [uwu-display.zsh](uwu-display.zsh) is the executable Mac controller. Keep LF endings. `main` routes public commands and the private `_agent` and `_key` entry points. No arguments must show help. Help and offline tests bypass the display queue.
+- Edit Swift in `helper_source`. `prepare_helper` builds `uwu-screen` under `~/Library/Caches/uwu-display-$UID/`. The cached `display.swift` and binary are generated. `manage_agent` owns the per-user LaunchAgent. Terminal must also work without it via `start_observer`.
+- `HotKeys` serializes presses and ignores repeats until release. Preserve the agent token, original arrival time and queued flag through `dispatch_hotkey`. `DisplayListener` combines notifications and polling. `wake_consumed_press` must count a key-induced wake exactly once.
+- `dispatch` uses locked tickets shared with Terminal. `inherit_power_guard` carries the intended HDMI input across diagnostics after a failed selection. An uncertain power request must still cancel a queued Power press. A key may already be waiting in Swift before it gets a ticket.
+- `next_state` defines the transitions. `select_input` rechecks power and HDMI even on repeat selections. `power_key` must never target Windows from cached input alone. Keep external calls bounded and avoid retrying ambiguous writes.
+- Keep [UwU-Display-Setup.cmd](UwU-Display-Setup.cmd) a single rerunnable CRLF file with a visible final result. When changing task actions, update the LF-normalized SHA-256 values in `doctor` and review `Get-DisplayTaskStatus` and `$previous` for upgrades.
 
-## Behavior to preserve
+## Working agreement
 
-There are four states, one per selected input and display on/off combination. Each row applies from all four states.
-
-| Key | Command | Result |
-| --- | --- | --- |
-| Left F16 | `pc` | Windows on, HDMI 2 (DDC 18, BetterDisplay index 4) |
-| Middle F17 | `power` | Toggle the selected display output and keep its input |
-| Right F18 | `mac` | Mac on, HDMI 1 (DDC 17, BetterDisplay index 3) |
-
-- Repeating a source key leaves that source on. Switching from either sleeping output wakes the destination. Leave F19–F21 free.
-- F17 must call `power`. Running the script without arguments must show help without contacting either display or Windows.
-- A physical key can wake macOS before the controller starts. Count that wake once. Preserve the embedded Swift listener, key arrival timestamps and serialized dispatch.
-- DDC input reads can fail during display sleep. Reconcile live state before acting. Never route a Windows power action from cached input alone. Monitor power writes to VCP 0xD6 had no effect on this setup.
-
-## Implementation and testing
-
-- Keep `uwu-display.zsh` executable with LF endings. Keep `UwU-Display-Setup.cmd` a single rerunnable file with CRLF endings and a visible final result.
-- Windows uses SSH alias `diy` and interactive scheduled tasks `DisplaySleep` and `DisplayWake`. If their actions change, update the LF-normalized action hashes in `doctor` and review installer upgrade detection.
-- Start with `zsh -n uwu-display.zsh`. Run `./uwu-display.zsh test` for all offline suites. Keep every `tests/*.zsh` suite safe to run without hardware or network access.
-- On the Mac, `./uwu-display.zsh doctor` can compile the helper, start the listener and check SSH and tasks without switching inputs or blanking the screen.
-- Reserve `./uwu-display.zsh verify` for a live hardware test. It switches inputs and blanks the screen repeatedly, then attempts to restore the original input awake. Keep the mouse and keyboard idle.
-- The owner reported a passing 16-step run covering all 12 transitions and listener checks. Physical UwU delivery through the native agent still needs separate testing, especially a single F17 wake, rapid presses, and switching from each dark input to the other source.
+1. Check `git status` and run `zsh -n uwu-display.zsh`. Use `./uwu-display.zsh test` for regressions. Every `tests/*.zsh` file runs automatically and must remain offline. See [test coverage](README.md#check-the-setup).
+2. Use `./uwu-display.zsh doctor` for non-disruptive integration checks on the configured Mac. Reserve [`verify`](README.md#live-hardware-test) for an explicitly planned live run. Never infer physical delivery from simulated events or registration.
+3. Keep `show_help`, README and the [SVGs](docs/) aligned with behavior. Match `docs/verify.svg` to `verify_display`’s `walk`. Preserve both state diagrams, the square verification layout, circular loops and adaptive colors.
+4. After each major milestone, run relevant checks, review the staged diff and automatically commit only the milestone’s changes locally. Leave unrelated work untouched. Push only on request.
