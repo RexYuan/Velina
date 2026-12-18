@@ -1,6 +1,6 @@
 # Velina
 
-Read README.md for setup and key bindings. The Wooting UwU connects to the Mac. Wootility sends key presses, macOS Shortcuts runs the local zsh script, and the Mac controls one Samsung Odyssey G80HS shared with Windows. Both computers stay awake.
+Read README.md for setup and key bindings. The Wooting UwU connects to the Mac. The native Swift login agent receives the keys assigned in Wootility and runs the local zsh controller. Terminal commands remain available with or without the agent. The Mac controls one Samsung Odyssey G80HS shared with Windows. Both computers stay awake.
 
 ## Behavior to preserve
 
@@ -14,7 +14,7 @@ There are four states, one per selected input and display on/off combination. Ea
 
 - Repeating a source key leaves that source on. Switching from either sleeping output wakes the destination. Leave F19–F21 free.
 - F17 must call `power`. The legacy `toggle` command always targets Windows.
-- A physical key can wake macOS before Shortcuts starts. Count that wake once. Preserve the embedded Swift listener, key arrival timestamps and serialized dispatch.
+- A physical key can wake macOS before the controller starts. Count that wake once. Preserve the embedded Swift listener, key arrival timestamps and serialized dispatch.
 - DDC input reads can fail during display sleep. Reconcile live state before acting. Never route a Windows power action from cached input alone. Monitor power writes to VCP 0xD6 had no effect on this setup.
 
 ## Implementation and testing
@@ -23,4 +23,4 @@ There are four states, one per selected input and display on/off combination. Ea
 - Windows uses SSH alias `diy` and interactive scheduled tasks `DisplaySleep` and `DisplayWake`. If their actions change, update the LF-normalized action hashes in `doctor` and review installer upgrade detection.
 - Start with `zsh -n uwu-display.zsh`. On the Mac, `./uwu-display.zsh doctor` can compile the helper, start the listener and check SSH and tasks without switching inputs or blanking the screen.
 - Reserve `./uwu-display.zsh verify` for a live hardware test. It switches inputs and blanks the screen repeatedly, then attempts to restore the original input awake. Keep the mouse and keyboard idle.
-- The owner reported a passing 16-step run covering all 12 transitions and listener checks. Physical UwU delivery through Shortcuts still needs separate testing, especially a single F17 wake, rapid presses, and switching from each dark input to the other source.
+- The owner reported a passing 16-step run covering all 12 transitions and listener checks. Physical UwU delivery through the native agent still needs separate testing, especially a single F17 wake, rapid presses, and switching from each dark input to the other source.

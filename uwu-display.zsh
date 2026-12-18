@@ -2,14 +2,18 @@
 # UwU for Mac Studio + Windows via ssh diy + one Samsung G80HS.
 # Bind the three keys to pc, power, mac. Only display power is changed.
 # doctor checks prerequisites. verify runs a visible, opt-in hardware test.
-# stop ends the session listener. There is no login item or installed service.
+# install enables the optional per-user hotkey agent. Terminal works independently.
 emulate -R zsh
 setopt PIPE_FAIL
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 umask 077
 zmodload zsh/datetime && zmodload zsh/system && zmodload zsh/zselect || exit 1
 integer key_ms=$(( EPOCHREALTIME * 1000 ))
-# Terminal and Shortcuts must share a lock even if TMPDIR differs.
+# Terminal and the login agent must share a lock even if TMPDIR differs.
+controller=${0:A}
+agent_label=local.velina.uwu-display
+agent_plist="$HOME/Library/LaunchAgents/$agent_label.plist"
+agent_service="gui/$UID/$agent_label"
 state_dir="$HOME/Library/Caches/uwu-display-$UID"
 helper="$state_dir/uwu-screen"
 event_file='' event_kind='' event_ms=0 cycle_ms=0 restarted=0
@@ -264,6 +268,7 @@ set_pc_display() {
 helper_source() {
     cat <<'SWIFT'
 import AppKit
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 import Darwin
@@ -286,6 +291,85 @@ func wakeSource() -> String {
                    .otherMouseDown, .scrollWheel].map(eventAge).min() ?? .infinity
     let key = eventAge(.keyDown)
     return pointer < 1.0 && pointer < key ? "mouse" : "wake"
+}
+
+// Carbon only sends the three registered combinations. Keep key transitions
+// on the main thread and wait for controller processes on a separate FIFO.
+final class HotKeys {
+    private let script: String
+    private let token: String
+    private let signature: OSType = 0x564C4E41 // VLNA
+    private let bindings = [(kVK_F16, "pc"), (kVK_F17, "power"), (kVK_F18, "mac")]
+    private var held = Set<UInt32>()
+    private var pending = 0
+    private let worker = DispatchQueue(label: "local.velina.actions")
+
+    init(script: String, token: String) {
+        self.script = script
+        self.token = token
+    }
+
+    private func receive(_ event: EventRef) -> OSStatus {
+        var key = EventHotKeyID()
+        let result = GetEventParameter(event, EventParamName(kEventParamDirectObject),
+            EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &key)
+        guard result == noErr, key.signature == signature, key.id < bindings.count else {
+            return OSStatus(eventNotHandledErr)
+        }
+        if GetEventKind(event) == kEventHotKeyReleased {
+            held.remove(key.id)
+        } else if held.insert(key.id).inserted {
+            enqueue(bindings[Int(key.id)].1, at: milliseconds())
+        }
+        return noErr
+    }
+
+    private func enqueue(_ command: String, at arrival: Int64) {
+        let queued = pending > 0
+        pending += 1
+        worker.async {
+            defer { DispatchQueue.main.async { self.pending -= 1 } }
+            let child = Process()
+            child.executableURL = URL(fileURLWithPath: "/bin/zsh")
+            child.arguments = ["-f", self.script, "_key", self.token, command,
+                               String(arrival), queued ? "1" : "0"]
+            child.standardInput = FileHandle.nullDevice
+            do {
+                try child.run()
+                child.waitUntilExit()
+                if child.terminationStatus != 0 {
+                    fputs("Velina action failed (exit \(child.terminationStatus)).\n", stderr)
+                }
+            } catch { fputs("Cannot run Velina: \(error)\n", stderr) }
+        }
+    }
+
+    func installHandler() {
+        let target = GetApplicationEventTarget()
+        var types = [kEventHotKeyPressed, kEventHotKeyReleased].map {
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0))
+        }
+        let status = InstallEventHandler(target, { _, event, context in
+            guard let event, let context else { return OSStatus(eventNotHandledErr) }
+            return Unmanaged<HotKeys>.fromOpaque(context).takeUnretainedValue().receive(event)
+        }, types.count, &types, Unmanaged.passUnretained(self).toOpaque(), nil)
+        guard status == noErr else { fputs("Hotkey handler failed: \(status)\n", stderr); exit(1) }
+    }
+
+    func register() {
+        installHandler()
+        let target = GetApplicationEventTarget()
+        for (index, binding) in bindings.enumerated() {
+            let id = EventHotKeyID(signature: signature, id: UInt32(index))
+            var ref: EventHotKeyRef?
+            let code = RegisterEventHotKey(UInt32(binding.0), 0, id, target,
+                                           OptionBits(kEventHotKeyExclusive), &ref)
+            guard code == noErr else {
+                fputs("Cannot register F\(16 + index) (\(code)). Check other key bindings.\n", stderr)
+                exit(1) // Exiting releases any partial registrations.
+            }
+        }
+    }
 }
 
 // All writes to the current power state, cycle timestamp and event file
@@ -352,7 +436,11 @@ final class DisplayListener {
         return source
     }
 
-    func run() {
+    func run(hotKeys: HotKeys? = nil) {
+        if let hotKeys {
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            hotKeys.register()
+        }
         let probes = watchProbes()
         let center = NSWorkspace.shared.notificationCenter
         let sleepObserver = center.addObserver(forName: NSWorkspace.screensDidSleepNotification,
@@ -382,7 +470,11 @@ final class DisplayListener {
             center.removeObserver(logoutObserver)
         }
         sample("initial")
-        RunLoop.main.run()
+        if let hotKeys {
+            withExtendedLifetime(hotKeys) { NSApplication.shared.run() }
+        } else {
+            RunLoop.main.run()
+        }
     }
 }
 
@@ -397,6 +489,11 @@ struct DisplayHelper {
             print(current)
             return
         }
+        if args.count == 5 && args[1] == "agent" {
+            let keys = HotKeys(script: args[4], token: args[3])
+            DisplayListener(tokenURL: URL(fileURLWithPath: args[2]), token: args[3]).run(hotKeys: keys)
+            return
+        }
         guard args.count == 4 && args[1] == "watch" else { exit(64) }
         DisplayListener(tokenURL: URL(fileURLWithPath: args[2]), token: args[3]).run()
     }
@@ -405,6 +502,18 @@ SWIFT
 }
 
 prepare_helper() {
+    # launchd can restart the agent during a Terminal command.
+    local build_fd
+    : >> "$state_dir/build.lock" || return 1
+    zsystem flock -t 70 -f build_fd "$state_dir/build.lock" || return 1
+    {
+        build_helper
+    } always {
+        zsystem flock -u "$build_fd"
+    }
+}
+
+build_helper() {
     local src="$state_dir/display.swift" tmp="$state_dir/build-$$"
     if [[ -x $helper && -f $src ]] && helper_source | cmp -s - "$src"; then
         return 0
@@ -454,18 +563,36 @@ observer_responsive() {
 }
 
 stop_observer() {
-    local old
-    [[ -f "$state_dir/listener" ]] || return 0
-    old=$(<"$state_dir/listener")
-    rm -f "$state_dir/listener" || return 1
+    local old base="$state_dir/${1:-listener}"
+    [[ -f $base ]] || return 0
+    old=$(<"$base")
+    rm -f "$base" || return 1
     if [[ $old == <->-<->-<-> ]]; then
-        rm -f "$state_dir/listener.$old"{,.ping,.pong} || return 1
+        rm -f "$base.$old"{,.ping,.pong} || return 1
     fi
     return 0
 }
 
+agent_responsive() {
+    local token
+    [[ -f "$state_dir/agent" ]] || return 1
+    token=$(<"$state_dir/agent")
+    [[ $token == <->-<->-<-> ]] || return 1
+    event_file="$state_dir/agent.$token"
+    observer_responsive
+}
+
 start_observer() {
     local token attempt
+    # A stopped or uninstalled login agent must never disable manual commands.
+    if agent_responsive; then
+        using_agent=1
+        return 0
+    fi
+    if [[ -n $key_token ]]; then
+        print -u2 'Hotkey listener lost. Key cancelled.'
+        return 1
+    fi
     if [[ -f "$state_dir/listener" ]]; then
         token=$(<"$state_dir/listener")
         if [[ $token == <->-<->-<-> ]]; then
@@ -816,18 +943,26 @@ wait_turn() {
     return 0
 }
 
-dispatch() {
-    local serial ticket ticketfd queued=0 rc=0
-    local required_input='' unconfirmed_power=0
+prepare_state_dir() {
     mkdir -p "$state_dir" || return 1
     [[ -d $state_dir && -O $state_dir && ! -L $state_dir ]] || {
         print -u2 'Invalid controller cache directory.'
         return 1
     }
-    chmod 700 "$state_dir" || return 1
+    chmod 700 "$state_dir"
+}
+
+dispatch() {
+    local serial ticket ticketfd queued=${2:-0} rc=0 key_token=${3:-}
+    local required_input='' unconfirmed_power=0 using_agent=0
+    prepare_state_dir || return 1
     take_ticket || return 1
     {
         wait_turn "$1" || return 1
+        if [[ -n $key_token && ( ! -f "$state_dir/agent" || $(<"$state_dir/agent") != "$key_token" ) ]]; then
+            print -u2 'Hotkey agent changed while waiting. Key cancelled.'
+            return 1
+        fi
         run_action "$1" || rc=$?
         # A queued Power can reconcile a failed read. Preserve a failed
         # selection's intended HDMI, and never retry an uncertain toggle.
@@ -850,10 +985,120 @@ dispatch() {
     return "$rc"
 }
 
+# A key can already be queued in Swift before its shell process starts.
+# Keep its original arrival time and apply the same predecessor checks.
+dispatch_hotkey() {
+    [[ $# == 4 && $1 == <->-<->-<-> && $2 == (pc|power|mac) &&
+       $3 == <1-> && $4 == [01] ]] || return 2
+    local -i key_ms=$3
+    dispatch "$2" "$4" "$1"
+}
+
+# launchd supervises the foreground Swift process. Rebuild on login if the
+# user cache was cleared. Only this process creates the agent's listener token.
+run_agent() {
+    local token="$EPOCHSECONDS-$$-$RANDOM"
+    prepare_state_dir || return 1
+    exec >"$state_dir/agent.log" 2>&1
+    prepare_helper && stop_observer agent || return 1
+    print -r -- "$token" > "$state_dir/agent" || return 1
+    exec "$helper" agent "$state_dir/agent" "$token" "$controller"
+}
+
+write_agent_plist() {
+    local tmp="$agent_plist.tmp.$$"
+    mkdir -p "${agent_plist:h}" || return 1
+    {
+        plutil -create xml1 "$tmp" &&
+        plutil -insert Label -string "$agent_label" "$tmp" &&
+        plutil -insert ProgramArguments -json '["/bin/zsh","-f"]' "$tmp" &&
+        plutil -insert ProgramArguments.2 -string "$controller" "$tmp" &&
+        plutil -insert ProgramArguments.3 -string _agent "$tmp" &&
+        plutil -insert LimitLoadToSessionType -string Aqua "$tmp" &&
+        plutil -insert KeepAlive -bool YES "$tmp" &&
+        plutil -insert ThrottleInterval -integer 10 "$tmp" &&
+        plutil -lint -s "$tmp" && mv -f "$tmp" "$agent_plist"
+    } always {
+        rm -f "$tmp"
+    }
+}
+
+agent_loaded() {
+    launchctl print "$agent_service" >/dev/null 2>&1
+}
+
+own_agent_plist() {
+    [[ -f $agent_plist && -O $agent_plist && ! -L $agent_plist &&
+       $(plutil -extract Label raw "$agent_plist") == "$agent_label" &&
+       $(plutil -extract ProgramArguments.2 raw "$agent_plist") == "$controller" &&
+       $(plutil -extract ProgramArguments.3 raw "$agent_plist") == _agent ]]
+}
+
+unload_agent() {
+    if agent_loaded; then
+        bounded 15 launchctl bootout --wait "$agent_service" || return 1
+    fi
+    stop_observer agent
+}
+
+manage_agent() {
+    local action=$1 attempt installed=0
+    if [[ -e $agent_plist || -L $agent_plist ]]; then
+        own_agent_plist || {
+            print -u2 "Unrecognized agent or different checkout. Check $agent_plist."
+            return 1
+        }
+        installed=1
+    elif agent_loaded; then
+        print -u2 "Another job already owns $agent_service."
+        return 1
+    fi
+    case $action in
+        stop|uninstall)
+            unload_agent && stop_observer || return 1
+            if [[ $action == uninstall ]]; then
+                if (( installed )); then rm -f "$agent_plist" || return 1; fi
+                print 'Velina login agent removed. Terminal commands remain available.'
+            else
+                print 'Velina stopped for this session. Terminal commands remain available.'
+            fi
+            return 0 ;;
+        restart)
+            (( installed )) || { print -u2 'Run install first.'; return 1; } ;;
+    esac
+    prepare_helper || return 1
+    unload_agent && stop_observer || return 1
+    if (( ! installed )); then write_agent_plist || return 1; fi
+    if launchctl bootstrap "gui/$UID" "$agent_plist"; then
+        for attempt in {1..100}; do
+            if agent_responsive; then
+                print 'Velina ready at login. F16 Windows, F17 Power, F18 Mac.'
+                return 0
+            fi
+            zselect -t 10 || :
+        done
+    fi
+    print -u2 "Velina did not become ready. Check $state_dir/agent.log."
+    [[ -s $state_dir/agent.log ]] && tail -n 4 "$state_dir/agent.log" >&2
+    unload_agent || return 1
+    (( installed )) || rm -f "$agent_plist"
+    return 1
+}
+
 # Read-only checks of both systems. Running this once also primes the local
 # helper and confirms its notification subscription, without sleeping a screen.
 doctor() {
     local name observed encoded report errors=0
+    if [[ -e $agent_plist ]] || (( using_agent )); then
+        if (( using_agent )) && own_agent_plist && agent_loaded; then
+            print 'Login agent responsive. F16 Windows, F17 Power, F18 Mac registered.'
+        else
+            print -u2 'Login agent unavailable or mismatched. Check restart and agent.log.'
+            errors=1
+        fi
+    else
+        print 'Terminal mode. Run install to enable global F16–F18.'
+    fi
     for name in betterdisplaycli ssh swiftc caffeinate pmset; do
         if ! whence "$name" >/dev/null; then
             print -u2 "Missing $name."
@@ -1023,7 +1268,7 @@ verify_display() {
 
 run_action() {
     case "$1" in
-        stop) stop_observer; return $? ;;
+        install|restart|uninstall|stop) manage_agent "$1"; return $? ;;
         input) read_input || { print -u2 'No confirmed HDMI input.'; return 1; }; return 0 ;;
         status) query_pc; return $? ;;
         toggle) pc_toggle; return $? ;;
@@ -1045,7 +1290,9 @@ run_action() {
 [[ $ZSH_EVAL_CONTEXT == *:file ]] && return 0
 
 case "${1:-status}" in
-    pc|power|mac|state|input|status|doctor|verify|stop|test|toggle) dispatch "${1:-status}" ;;
-    *) print -u2 'Usage: uwu-display.zsh pc|power|mac|state|input|status|doctor|verify|stop|test|toggle'; exit 2 ;;
+    _agent) run_agent ;;
+    _key) shift; dispatch_hotkey "$@" ;;
+    pc|power|mac|state|input|status|doctor|verify|install|restart|uninstall|stop|test|toggle) dispatch "${1:-status}" ;;
+    *) print -u2 'Usage: uwu-display.zsh pc|power|mac|state|input|status|doctor|verify|install|restart|uninstall|stop|test|toggle'; exit 2 ;;
 esac
 

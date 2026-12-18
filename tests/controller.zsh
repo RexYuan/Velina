@@ -126,6 +126,25 @@ for fault_type in manual offline; do
 done
 print 'PASS - destination power recovery and post-switch failures'
 
+# Native keys share the Terminal queue. Simulate a key delayed in Swift
+# beyond the wake window and a second key following an ambiguous write.
+reset_display 17 on on
+print '1-2-3' > "$state_dir/agent"
+print "$$ wake $((key_ms - 5100)) $((key_ms - 8000)) notification" > "$event_file"
+remember_state mac:off
+dispatch_hotkey 1-2-3 power "$((key_ms - 5000))" 0 >/dev/null &&
+    [[ $mac_power == on ]] || fail 'agent lost the original wake timestamp'
+dispatch_hotkey 1-2-3 toggle "$key_ms" 0 >/dev/null 2>&1 && fail 'legacy toggle accepted'
+dispatch_hotkey 1-2-4 power "$key_ms" 0 >/dev/null 2>&1 && fail 'retired agent accepted'
+reset_display 18 on on
+fault=timeout
+dispatch_hotkey 1-2-3 power "$key_ms" 0 >/dev/null 2>&1 && fail 'ambiguous write accepted'
+fault=''
+dispatch_hotkey 1-2-3 power "$key_ms" 1 >/dev/null 2>&1 && fail 'unsafe queued toggle'
+[[ $(<"$state_dir/tasks") == DisplaySleep ]] || fail 'agent repeated uncertain write'
+dispatch mac >/dev/null && [[ $hdmi == 17 ]] || fail 'Terminal control after agent failure'
+print 'PASS - native timestamps, session tokens, queued failures and Terminal recovery'
+
 # Hold the first dispatch until a second real queue ticket exists.
 functions[perform_action]=$functions[run_action]
 run_action() {
