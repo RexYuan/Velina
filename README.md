@@ -10,31 +10,16 @@ Use a Wooting UwU connected to the Mac to switch a Samsung Odyssey G80HS between
 
 ## Display states
 
-Two inputs (PC or Mac) × two display states (on or off) give four combinations. **Power** toggles the display on the selected input. **PC** and **Mac** select their input and turn the display on, even when the screen is dark.
+Two inputs × two display states give four combinations. Press **PC** or **Mac** to select that input and wake the display. Press **Power** to toggle the display without changing inputs.
 
 ```mermaid
-stateDiagram-v2
-    direction LR
-    state "PC · Off" as PCOff
-    state "PC · On" as PCOn
-    state "Mac · On" as MacOn
-    state "Mac · Off" as MacOff
-
-    PCOff --> PCOn : Power or PC
-    PCOn --> PCOff : Power
-    PCOn --> PCOn : PC
-
-    MacOff --> MacOn : Power or Mac
-    MacOn --> MacOff : Power
-    MacOn --> MacOn : Mac
-
-    PCOn --> MacOn : Mac
-    PCOff --> MacOn : Mac
-    MacOn --> PCOn : PC
-    MacOff --> PCOn : PC
+flowchart TB
+    Any["From any state"] -->|PC| PCOn(("PC On"))
+    Any -->|Mac| MacOn(("Mac On"))
+    PCOn <-->|Power| PCOff(("PC Off"))
+    MacOn <-->|Power| MacOff(("Mac Off"))
+    style Any fill:none,stroke:none
 ```
-
-For example, after putting the display to sleep on Windows, press **Power** to return to Windows or **Mac** to wake directly into macOS.
 
 ## Setup
 
