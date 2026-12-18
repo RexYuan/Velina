@@ -16,7 +16,9 @@ Control one Samsung Odyssey G80HS from a Wooting UwU connected to the Mac. The M
 
 ## Setup
 
-Use the HDMI ports above, make the Samsung the Mac’s main display and start with it awake. Keep both computers signed in and prevent system sleep. This setup assumes the [DDC mapping](#how-a-keypress-reaches-the-display), SSH alias and Windows account below. Change the account in both scripts if needed.
+**Normal operation assumes both computers are awake, signed in and unlocked.** Only the display outputs should sleep. macOS can lock automatically when the display sleeps. Hotkey delivery while locked is best effort. Keep your usual lock and authentication settings.
+
+Use the HDMI ports above, make the Samsung the Mac’s main display and start with it awake. This setup assumes the [DDC mapping](#how-a-keypress-reaches-the-display), SSH alias and Windows account below. Change the account in both scripts if needed.
 
 1. **Windows** — Enable OpenSSH Server. Sign in as `REX-DIY-1\rex` and run [UwU-Display-Setup.cmd](UwU-Display-Setup.cmd) as administrator under that account. Wait for `SUCCESS - Both display tasks are registered and ready.` The tasks require an interactive desktop session.
 2. **Mac** — Install Xcode Command Line Tools and BetterDisplay with `betterdisplaycli`. Enable DDC input control. Configure SSH alias `diy` and key authentication for the signed-in Mac user. `ssh -o BatchMode=yes diy whoami` should print `rex-diy-1\rex` without prompting.
@@ -53,13 +55,14 @@ These checks switch inputs and blank the screen. Keep a regular keyboard or mous
 
 - [ ] Connect the UwU to the Mac. In Wootility, save plain F16, F17 and F18 from left to right on the active profile. Leave F19–F21 free. Check `doctor`.
 - [ ] Tap F16 twice, then F18 twice. Each pair should switch inputs once and leave the destination awake.
-- [ ] On HDMI 1, sleep the display with F17. Once dark, tap F17 **once**. Expect the screen to wake and stay on.
-- [ ] **Lock the Mac**, let the display sleep and tap F17 once. Check that the lock screen stays visible. Sign in and check for a new controller action in the log.
+- [ ] **Required one-press wake** — Start on HDMI 1 with the Mac unlocked. Sleep the display with F17. Once dark, tap F17 **once**. The screen must wake and stay lit without switching inputs. If macOS locked automatically, a lock screen that stays visible counts as a successful wake.
 - [ ] On HDMI 2, use separate F17 taps to sleep and wake the Windows display. Confirm the input stays on HDMI 2.
 - [ ] From each sleeping output, test both source keys separately. The matching key should wake that output. The other should switch to its destination awake.
 - [ ] Hold F17 through sleep and release. Expect one action. Wake the screen, tap F16 then F18 rapidly and expect Mac. Reverse the order and expect Windows.
 - [ ] Reconnect the UwU with all keys released. Confirm the profile and all three bindings persist without restarting the agent.
 - [ ] Update [verification results](#verification-results) with the revision, date, macOS version and outcome. For failures, record starting input, power, lock state, key sequence, visible result and log **before restarting**.
+
+**Optional locked-screen check** — Deliberately lock the Mac, let the display sleep and tap F17 once. Record whether the lock screen stays visible. After signing in, check the [agent log](#troubleshooting) separately for a controller action. This check does not block acceptance.
 
 ## Terminal and login agent
 
